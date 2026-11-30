@@ -298,6 +298,8 @@ ol.steps li::before{content:counter(st);width:24px;height:24px;border-radius:50%
 .okdot{width:28px;height:28px;flex:none;border-radius:50%;background:var(--green);color:var(--on-accent);display:grid;place-items:center}
 .okdot svg{width:16px;height:16px}
 .btn.big svg{width:22px;height:22px}
+.pe-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.pe-row .btn{padding:0 12px}
 .hint{font-size:13px;border-left:3px solid var(--accent);padding-left:9px;color:var(--muted)}
 
 /* timer pill */
@@ -468,7 +470,7 @@ const haptic = p => {
 };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const APP_VERSION = '9 · 21/11/2026';
+const APP_VERSION = '10 · 30/11/2026';
 const ICON = {
   oggi:'<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
   scheda:'<rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
@@ -1116,7 +1118,7 @@ const LEVELS = {beginner:'Principiante (meno di 6 mesi)', inter:'Intermedio (6 m
 
 
 /* ================= state & storage ================= */
-const DEFAULT = {profile:{sex:'m', age:28, height:178, weight:78, activity:'1.375', goal:'ricomp', level:'beginner', days:3, meals:4, example:true}, workouts:[], weights:[], active:null, chat:[], pending:[], swaps:{}, food:[], foodDirty:[], wods:[], timerCfg:null, rot:{}, settings:{sound:true, vibe:true, voice:false}, savedAt:0};
+const DEFAULT = {profile:{sex:'m', age:28, height:178, weight:78, activity:'1.375', goal:'ricomp', level:'beginner', days:3, meals:4, example:true}, workouts:[], weights:[], active:null, chat:[], pending:[], swaps:{}, food:[], foodDirty:[], wods:[], timerCfg:null, rot:{}, myEx:[], myPlans:[], got:[], settings:{sound:true, vibe:true, voice:false}, savedAt:0};
 let state = structuredClone(DEFAULT);
 const LS = 'ghisa-coach-v2';
 const SYNC = {stateRef:null, woCol:null, chain:Promise.resolve(), t:null};
@@ -1133,13 +1135,14 @@ function merge(s){
   m.swaps = m.swaps && typeof m.swaps === 'object' && !Array.isArray(m.swaps) ? m.swaps : {};
   ['food','foodDirty','wods'].forEach(k => { if(!Array.isArray(m[k])) m[k] = []; });
   m.rot = m.rot && typeof m.rot === 'object' && !Array.isArray(m.rot) ? m.rot : {};
+  ['myEx','myPlans','got'].forEach(k => { m[k] = Array.isArray(m[k]) ? m[k].filter(x => x) : []; });
   m.settings = {...DEFAULT.settings, ...(m.settings && typeof m.settings === 'object' ? m.settings : {})};
   return m;
 }
 let syncS = 'local';
 const SYNC_TXT = {ok:'Dati salvati nel tuo account Claude: li ritrovi su ogni dispositivo.', saving:'Salvataggio in corso…', error:'Non riesco a salvare nel tuo account: i dati restano su questo dispositivo e riprovo alla prossima modifica.', local:'Dati salvati solo su questo dispositivo.', ready:'Pronto.'};
 function setStatus(s){ syncS = s; const el = $('#syncLine'); if(el){ el.dataset.s = s; el.querySelector('span').textContent = SYNC_TXT[s]; } }
-const remoteState = () => ({profile:state.profile, weights:state.weights, active:state.active, swaps:state.swaps, wods:state.wods.slice(0, 100), timerCfg:state.timerCfg, rot:state.rot, settings:state.settings, chat:state.chat.slice(-30).map(m => ({role:m.role, content:String(m.content).slice(0, 3000)}))});
+const remoteState = () => ({profile:state.profile, weights:state.weights, active:state.active, swaps:state.swaps, wods:state.wods.slice(0, 100), timerCfg:state.timerCfg, rot:state.rot, myEx:state.myEx, myPlans:state.myPlans, got:state.got.slice(-50), settings:state.settings, chat:state.chat.slice(-30).map(m => ({role:m.role, content:String(m.content).slice(0, 3000)}))});
 function queue(fn){ SYNC.chain = SYNC.chain.then(fn).catch(e => { setStatus('error'); throw e; }).catch(() => {}); return SYNC.chain; }
 function flushPending(){
   if(!SYNC.woCol) return;
@@ -1194,7 +1197,7 @@ async function initStore(){
     const merged = [...remoteWos.values()].filter(w => !(pendingIds.has(w.id) && !state.workouts.some(x => x.id === w.id)));
     if(remote && (remote.savedAt || 0) > (state.savedAt || 0)){
       const r = merge(remote.state);
-      state.profile = r.profile; state.weights = r.weights; state.active = r.active; state.chat = r.chat; state.swaps = r.swaps; state.wods = r.wods; state.timerCfg = r.timerCfg || state.timerCfg; state.settings = {...state.settings, ...(r.settings || {})}; state.rot = r.rot; state.savedAt = remote.savedAt;
+      state.profile = r.profile; state.weights = r.weights; state.active = r.active; state.chat = r.chat; state.swaps = r.swaps; state.wods = r.wods; state.timerCfg = r.timerCfg || state.timerCfg; state.settings = {...state.settings, ...(r.settings || {})}; state.rot = r.rot; state.myEx = r.myEx; state.myPlans = r.myPlans; state.got = r.got; state.savedAt = remote.savedAt; registerMyEx();
     }
     const dirty = new Set(state.foodDirty);
     const remoteFood = fsnap.docs.flatMap(d => { const x = d.data(); return dirty.has(x.date) || !Array.isArray(x.entries) ? [] : x.entries; });
@@ -1225,7 +1228,7 @@ function nutr(){
     water: Math.round((w*35 + 500) / 100) / 10, fiber: Math.round(kcal / 1000 * 14)};
 }
 const baseId = id => state.profile.level === 'beginner' && BEGINNER_SWAP[id] ? BEGINNER_SWAP[id] : id;
-const planSig = () => state.profile.style === 'mia' ? 'mia' : (state.profile.style === 'muscoli' ? 'm' : '') + Math.min(6, Math.max(2, +state.profile.days || 3));
+const planSig = () => curPlan() ? state.profile.style : state.profile.style === 'mia' ? 'mia' : (state.profile.style === 'muscoli' ? 'm' : '') + Math.min(6, Math.max(2, +state.profile.days || 3));
 const planKey = (di, pos) => `${planSig()}:${di}:${pos}`;
 const rotKey = ref => String(ref).startsWith('g:') ? String(ref) : 'p:' + planSig() + ':' + (+ref);
 function timesDone(key){
@@ -1244,9 +1247,10 @@ function rotateDay(ids, key){
   });
 }
 function split(){
-  const d = Math.min(6, Math.max(2, +state.profile.days || 3)), mine = state.profile.style === 'mia';
-  const days = mine ? MY_SPLIT : (state.profile.style === 'muscoli' ? MUSCLE_SPLITS : SPLITS)[d];
-  return days.map((day, di) => { const rot = rotateDay(mine ? day.ex : day.ex.map(baseId), rotKey(di)); return {...day, base: rot, ex: rot.map((id, pos) => {
+  const d = Math.min(6, Math.max(2, +state.profile.days || 3)), cp = curPlan(), mine = !cp && state.profile.style === 'mia';
+  const cdays = cp ? cp.days.map(x => ({n: x.n || 'Seduta', ex: x.ex.filter(id => EX[id])})).filter(x => x.ex.length) : [];
+  const days = cdays.length ? cdays : mine ? MY_SPLIT : (state.profile.style === 'muscoli' ? MUSCLE_SPLITS : SPLITS)[d];
+  return days.map((day, di) => { const rot = cdays.length ? day.ex.slice() : rotateDay(mine ? day.ex : day.ex.map(baseId), rotKey(di)); return {...day, base: rot, ex: rot.map((id, pos) => {
     const sw = state.swaps[planKey(di, pos)];
     return sw && EX[sw] ? sw : id;
   })}; });
@@ -1350,7 +1354,257 @@ function tips(){
 
 /* ================= figure animation ================= */
 const NS = 'http://www.w3.org/2000/svg';
-const EX_IDS = Object.keys(EX);
+let EX_IDS = Object.keys(EX);
+
+/* ================= my exercises, my plans, sending Ghisa as an iPhone profile ================= */
+const MY_FIG = {Petto:'bench', Schiena:'seatedRow', Spalle:'ohp', Bicipiti:'curl', Tricipiti:'pushdown', Gambe:'squat', Glutei:'hipthrust', Core:'crunch', Cardio:'bike', 'Mobilità':'armCircles'};
+const MY_KIND = {comp:'Multiarticolare (più muscoli)', iso:'Isolamento (un muscolo)', timed:'A tempo (secondi)'};
+function registerMyEx(){
+  (state.myEx || []).forEach(u => {
+    if(!u || !u.id || !u.n || !String(u.id).startsWith('u_')) return;
+    const g = GROUPS.includes(u.g) && u.g !== 'Tutti' ? u.g : 'Petto', eq = EQUIP.includes(u.eq) && u.eq !== 'Tutta' ? u.eq : 'Macchina';
+    const type = g === 'Cardio' ? 'cardio' : g === 'Mobilità' ? 'mob' : g === 'Core' ? 'core' : (u.k === 'iso' ? 'iso' : 'comp');
+    const steps = String(u.how || '').split('\n').map(x => x.trim()).filter(Boolean);
+    X(u.id, String(u.n), g, eq, 'my:' + g, type, g === 'Gambe' && eq === 'Macchina' ? 'legpress' : MY_FIG[g], g,
+      steps.length ? steps : ['Esegui il movimento lento e controllato, per tutta l\'ampiezza che riesci.'], [],
+      u.note ? String(u.note) : 'Esercizio aggiunto da te.', {mine:true, hidden:!!u.del, timed: u.k === 'timed'});
+  });
+  EX_IDS = Object.keys(EX).filter(id => !EX[id].hidden);
+}
+const myPlans = () => (state.myPlans || []).filter(x => x && x.id && Array.isArray(x.days));
+const curPlan = () => { const st = state.profile.style; return st && String(st).startsWith('s_') ? myPlans().find(x => x.id === st) || null : null; };
+const allStyles = () => ({...STYLES, ...Object.fromEntries(myPlans().map(x => [x.id, x.n]))});
+
+/* exercise form */
+function openMyExForm(id, onSaved){
+  const u = (state.myEx || []).find(x => x.id === id) || {n:'', g:'Petto', eq:'Macchina', k:'comp', how:'', note:''};
+  const opts = (list, v) => list.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  openSheet(`
+    <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">I tuoi esercizi</span><h2 id="mxTitle">${id ? 'Modifica esercizio' : 'Nuovo esercizio'}</h2></div><button class="btn sm" data-close>Chiudi</button></div>
+    <label class="f">Nome<input id="mxN" maxlength="50" value="${esc(u.n)}" placeholder="Es. Chest press convergente"></label>
+    <div class="formgrid">
+      <label class="f">Muscolo<select id="mxG">${opts(GROUPS.slice(1), u.g)}</select></label>
+      <label class="f">Attrezzo<select id="mxEq">${opts(EQUIP.slice(1), u.eq)}</select></label>
+      <label class="f">Tipo<select id="mxK">${Object.entries(MY_KIND).map(([k, l]) => `<option value="${k}" ${k === u.k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    </div>
+    <label class="f">Come si fa (facoltativo, un passaggio per riga)<textarea id="mxHow" maxlength="1500" placeholder="Es. Schiena ben appoggiata&#10;Spingi senza bloccare i gomiti">${esc(u.how)}</textarea></label>
+    <label class="f">Nota (facoltativa)<input id="mxNote" maxlength="140" value="${esc(u.note)}" placeholder="Es. sedile al 4, macchina vicino alla finestra"></label>
+    <p class="small" id="mxErr" style="color:var(--red)" hidden></p>
+    <div class="row"><button class="btn primary" id="mxSave">Salva esercizio</button></div>`, 'mxTitle');
+  $('#mxSave').onclick = () => {
+    const n = $('#mxN').value.trim().replace(/\s+/g, ' ');
+    if(!n){ const e = $('#mxErr'); e.textContent = 'Scrivi il nome dell\'esercizio.'; e.hidden = false; $('#mxN').focus(); haptic([10, 40, 10]); return; }
+    const v = {id: id || 'u_' + uidGen(), n, g:$('#mxG').value, eq:$('#mxEq').value, k:$('#mxK').value, how:$('#mxHow').value.trim(), note:$('#mxNote').value.trim()};
+    state.myEx = (state.myEx || []).filter(x => x.id !== v.id).concat(v);
+    registerMyEx(); persist(); closeSheet(); renderAll(true); haptic(12);
+    toast(id ? 'Esercizio aggiornato' : `${n} aggiunto ai tuoi esercizi`);
+    if(onSaved) onSaved(v.id);
+  };
+}
+function deleteMyEx(id){
+  const u = (state.myEx || []).find(x => x.id === id); if(!u) return;
+  u.del = true; registerMyEx(); persist(); closeSheet(); renderAll(true); toast(`${u.n} tolto dalla libreria`);
+}
+
+/* plan editor */
+let planDraft = null;
+function openPlanEditor(id){
+  if(id !== undefined){ const pl = myPlans().find(x => x.id === id); planDraft = pl ? structuredClone(pl) : {id:null, n:'', days:[{n:'Seduta 1', ex:[]}]}; }
+  const D = planDraft, keep = $('#overlay').hidden ? (D._y || 0) : $('#sheet').scrollTop;
+  openSheet(`
+    <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">${D.id ? 'Modifica scheda' : 'Nuova scheda'}</span><h2 id="peTitle">${esc(D.n || 'La tua scheda')}</h2></div><button class="btn sm" data-close>Chiudi</button></div>
+    <label class="f">Nome della scheda<input id="peName" maxlength="40" value="${esc(D.n)}" placeholder="Es. Scheda di dicembre"></label>
+    ${D.days.map((d, di) => `<div class="card glass" style="gap:8px">
+      <div class="row" style="flex-wrap:nowrap;gap:8px"><label class="f" style="flex:1">Seduta ${di + 1}<input data-dn="${di}" maxlength="40" value="${esc(d.n)}"></label>${D.days.length > 1 ? `<button class="btn ghost sm" data-ddel="${di}" style="align-self:end">Togli</button>` : ''}</div>
+      ${d.ex.length ? d.ex.map((x, k) => `<div class="pe-row"><span class="num small muted">${k + 1}</span><span style="min-width:0">${esc(EX[x] ? EX[x].n : 'Esercizio non trovato')}</span><button class="btn ghost sm" data-up="${di}:${k}" ${k ? '' : 'disabled'} aria-label="Sposta su">↑</button><button class="btn ghost sm" data-rm="${di}:${k}" aria-label="Togli ${esc(EX[x] ? EX[x].n : '')}">✕</button></div>`).join('') : '<p class="small muted">Ancora nessun esercizio.</p>'}
+      <div class="row"><button class="btn sm" data-addex="${di}">+ Esercizio</button></div></div>`).join('')}
+    <div class="row"><button class="btn sm" id="peAddDay">+ Aggiungi una seduta</button></div>
+    <p class="small" id="peErr" style="color:var(--red)" hidden></p>
+    <div class="row"><button class="btn primary" id="peSave">Salva scheda</button>${D.id ? '<button class="btn ghost" id="peDel">Elimina scheda</button>' : ''}</div>`, 'peTitle');
+  const sh = $('#sheet'); sh.scrollTop = keep;
+  const sync = () => { D.n = $('#peName').value.trim(); sh.querySelectorAll('[data-dn]').forEach(i => D.days[+i.dataset.dn].n = i.value.trim()); D._y = sh.scrollTop; };
+  const again = () => { sync(); openPlanEditor(); };
+  $('#peAddDay').onclick = () => { sync(); D.days.push({n:'Seduta ' + (D.days.length + 1), ex:[]}); openPlanEditor(); requestAnimationFrame(() => { sh.scrollTop = sh.scrollHeight; }); };
+  sh.querySelectorAll('[data-ddel]').forEach(b => b.onclick = () => { sync(); D.days.splice(+b.dataset.ddel, 1); openPlanEditor(); });
+  sh.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const [di, k] = b.dataset.up.split(':').map(Number), e = D.days[di].ex; [e[k - 1], e[k]] = [e[k], e[k - 1]]; again(); });
+  sh.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const [di, k] = b.dataset.rm.split(':').map(Number); D.days[di].ex.splice(k, 1); again(); });
+  sh.querySelectorAll('[data-addex]').forEach(b => b.onclick = () => {
+    sync(); const di = +b.dataset.addex;
+    openPicker({title:'Aggiungi esercizio', sub: D.days[di].n || 'Seduta ' + (di + 1), onPick: nid => { D.days[di].ex.push(nid); setTimeout(() => openPlanEditor(), 0); }});
+  });
+  $('#peSave').onclick = () => {
+    sync();
+    const err = $('#peErr'), empty = D.days.findIndex(d => !d.ex.length);
+    if(empty >= 0){ err.textContent = `La seduta ${empty + 1} non ha esercizi: aggiungine almeno uno o togli la seduta.`; err.hidden = false; haptic([10, 40, 10]); return; }
+    const isNew = !D.id;
+    const pl = {id: D.id || 's_' + uidGen(), n: D.n || 'La mia scheda ' + (myPlans().length + 1), days: D.days.map((d, i) => ({n: d.n || 'Seduta ' + (i + 1), ex: d.ex.slice()}))};
+    state.myPlans = myPlans().filter(x => x.id !== pl.id).concat(pl);
+    if(isNew) state.profile.style = pl.id;
+    planDraft = null; persist(); closeSheet(); renderAll(true); haptic(12);
+    toast(isNew ? `Scheda «${pl.n}» creata: ora è la tua scheda` : `Scheda «${pl.n}» salvata`);
+  };
+  const del = $('#peDel');
+  if(del) del.onclick = () => askDelete(del, () => {
+    state.myPlans = myPlans().filter(x => x.id !== D.id);
+    if(state.profile.style === D.id) state.profile.style = 'mia';
+    planDraft = null; persist(); closeSheet(); renderAll(true); toast('Scheda eliminata');
+  }, 'Elimina scheda');
+}
+
+/* sending: a link, or an iPhone configuration profile (.mobileconfig) that installs Ghisa on the Home screen */
+const SITE = 'https://akatina-laflare.github.io/palestra/';
+function b64u(str){ const b = new TextEncoder().encode(str); let x = ''; for(let i = 0; i < b.length; i++) x += String.fromCharCode(b[i]); return btoa(x).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function unb64u(str){ const x = atob(str.replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(x, c => c.charCodeAt(0))); }
+function packFor(plan, allEx){
+  const ids = new Set(plan ? plan.days.flatMap(d => d.ex) : []);
+  const x = (state.myEx || []).filter(u => !u.del && (allEx || ids.has(u.id))).map(({id, n, g, eq, k, how, note}) => ({id, n, g, eq, k, how, note}));
+  return {v:1, p: plan ? {n:plan.n, d:plan.days.map(d => ({n:d.n, e:d.ex.filter(id => EX[id])}))} : null, x};
+}
+const packUrl = pk => SITE + '?g=' + b64u(JSON.stringify(pk));
+const newUUID = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); })).toUpperCase();
+const xmlEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+let iconB64 = null;
+async function appIconB64(){
+  if(iconB64 !== null) return iconB64;
+  try{ const r = await fetch(SITE + 'apple-touch-icon.png'); if(!r.ok) throw 0; const b = new Uint8Array(await r.arrayBuffer()); let x = ''; for(let i = 0; i < b.length; i++) x += String.fromCharCode(b[i]); iconB64 = btoa(x); }catch(e){ iconB64 = ''; }
+  return iconB64;
+}
+async function profileFile(url, what){
+  const icon = await appIconB64(), u1 = newUUID(), u2 = newUUID();
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>FullScreen</key>
+			<true/>
+${icon ? `			<key>Icon</key>
+			<data>${icon}</data>
+` : ''}			<key>IsRemovable</key>
+			<true/>
+			<key>Label</key>
+			<string>Ghisa</string>
+			<key>PayloadDescription</key>
+			<string>Aggiunge Ghisa alla schermata Home.</string>
+			<key>PayloadDisplayName</key>
+			<string>Ghisa</string>
+			<key>PayloadIdentifier</key>
+			<string>io.github.akatina-laflare.palestra.webclip.${u1}</string>
+			<key>PayloadType</key>
+			<string>com.apple.webClip.managed</string>
+			<key>PayloadUUID</key>
+			<string>${u1}</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>Precomposed</key>
+			<true/>
+			<key>URL</key>
+			<string>${xmlEsc(url)}</string>
+		</dict>
+	</array>
+	<key>PayloadDescription</key>
+	<string>${xmlEsc('Installa Ghisa, l\'app per la palestra' + (what ? ', con ' + what : '') + '. Aggiunge solo l\'icona di Ghisa alla schermata Home: si toglie da Impostazioni › Generali › VPN e gestione dispositivi.')}</string>
+	<key>PayloadDisplayName</key>
+	<string>${xmlEsc('Ghisa' + (what ? ' – ' + what : ''))}</string>
+	<key>PayloadIdentifier</key>
+	<string>io.github.akatina-laflare.palestra.${u2}</string>
+	<key>PayloadOrganization</key>
+	<string>Ghisa</string>
+	<key>PayloadRemovalDisallowed</key>
+	<false/>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadUUID</key>
+	<string>${u2}</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+</dict>
+</plist>
+`;
+  return new File([xml], 'Ghisa.mobileconfig', {type:'application/x-apple-aspen-config'});
+}
+function downloadFile(f){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+async function copyText(t){ try{ await navigator.clipboard.writeText(t); return true; }catch(e){ return false; } }
+function openShare(pk, what){
+  const url = packUrl(pk), desc = what || 'l\'app';
+  openSheet(`
+    <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">Invia</span><h2 id="shTitle">${esc(what ? what.charAt(0).toUpperCase() + what.slice(1) : 'Ghisa')}</h2></div><button class="btn sm" data-close>Chiudi</button></div>
+    <p>Chi lo riceve installa Ghisa sull'iPhone come un profilo, come si fa con un certificato: l'icona compare nella schermata Home${pk.p || pk.x.length ? ` e alla prima apertura Ghisa gli propone di aggiungere ${esc(desc)}` : ''}.</p>
+    <div class="row"><button class="btn primary" id="shProf">Invia il profilo</button><button class="btn" id="shDl">Scarica il profilo</button><button class="btn" id="shLink">Invia il link</button></div>
+    <p class="small" id="shMsg" hidden></p>
+    <div class="note small" style="display:grid;gap:8px"><strong>Cosa fa chi lo riceve sull'iPhone</strong>
+      <ol class="steps">
+        <li><span>Apre il file. Da WhatsApp: tocca il file, poi Condividi › «Salva su File» e lo apre dall'app File. Da Mail o AirDrop basta toccarlo.</span></li>
+        <li><span>Va in Impostazioni: in alto compare «Profilo scaricato».</span></li>
+        <li><span>Tocca Installa e mette il codice dell'iPhone.</span></li>
+        <li><span>Trova Ghisa nella schermata Home e la apre.</span></li>
+      </ol></div>
+    <p class="small muted">L'iPhone scrive «Non verificato» perché il profilo non è firmato da un'azienda: è normale. Il profilo aggiunge solo l'icona di Ghisa, nient'altro, e si toglie da Impostazioni › Generali › VPN e gestione dispositivi.</p>`, 'shTitle');
+  const msg = t => { const m = $('#shMsg'); m.textContent = t; m.hidden = false; };
+  $('#shProf').onclick = async () => {
+    const f = await profileFile(url, what);
+    try{ if(navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:'Ghisa'}); return; } }catch(e){ if(e && e.name === 'AbortError') return; }
+    downloadFile(f); msg('Il file Ghisa.mobileconfig è stato scaricato: lo trovi nei Download e lo puoi mandare da lì.');
+  };
+  $('#shDl').onclick = async () => { downloadFile(await profileFile(url, what)); msg('Il file Ghisa.mobileconfig è stato scaricato nei Download.'); };
+  $('#shLink').onclick = async () => {
+    try{ if(navigator.share){ await navigator.share({title:'Ghisa', text: what ? 'Ti mando ' + what + ' su Ghisa' : 'Ghisa, app per la palestra', url}); return; } }catch(e){ if(e && e.name === 'AbortError') return; }
+    msg(await copyText(url) ? 'Link copiato: incollalo dove vuoi.' : 'Copia questo link: ' + url);
+  };
+}
+
+/* receiving: link or profile opens Ghisa with #g=… */
+function readShared(text){
+  const m = /[?#&]g=([A-Za-z0-9_-]*)/.exec(text == null ? location.search + location.hash : text); if(!m) return null;
+  try{ const pk = m[1] ? JSON.parse(unb64u(m[1])) : {v:1}; return pk && typeof pk === 'object' ? {v:1, p: pk.p && Array.isArray(pk.p.d) ? pk.p : null, x: Array.isArray(pk.x) ? pk.x.filter(u => u && typeof u === 'object') : []} : null; }catch(e){ return null; }
+}
+function packSig(pk){ const t = JSON.stringify(pk); let h = 0; for(let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'g' + (h >>> 0).toString(36) + t.length; }
+function importPack(pk){
+  const have = new Map((state.myEx || []).map(u => [u.id, u])); let nx = 0;
+  pk.x.forEach(u => {
+    if(!/^u_[a-z0-9]+$/.test(String(u.id)) || !u.n) return;
+    const old = have.get(u.id); if(old){ if(old.del){ delete old.del; nx++; } return; }
+    state.myEx.push({id:u.id, n:String(u.n).slice(0, 50), g:String(u.g || ''), eq:String(u.eq || ''), k:String(u.k || 'comp'), how:String(u.how || '').slice(0, 1500), note:String(u.note || '').slice(0, 140)}); nx++;
+  });
+  registerMyEx();
+  let pl = null;
+  if(pk.p){
+    pl = {id:'s_' + uidGen(), n:String(pk.p.n || 'Scheda ricevuta').slice(0, 40), days:pk.p.d.slice(0, 7).map((d, i) => ({n:String((d && d.n) || 'Seduta ' + (i + 1)).slice(0, 40), ex:(Array.isArray(d && d.e) ? d.e : []).map(String).filter(id => EX[id]).slice(0, 15)})).filter(d => d.ex.length)};
+    if(pl.days.length){ state.myPlans.push(pl); state.profile.style = pl.id; } else pl = null;
+  }
+  return {nx, pl};
+}
+function offerImport(pk, pasted){
+  const sig = packSig(pk);
+  if(!pasted && state.got.includes(sig)) return;
+  const done = () => { if(!state.got.includes(sig)) state.got.push(sig); persist(); };
+  if(!pk.p && !pk.x.length){ if(!pasted){ done(); toast('Benvenuto in Ghisa'); } else toast('Questo link non contiene schede né esercizi'); return; }
+  const ndays = pk.p ? pk.p.d.length : 0;
+  openSheet(`
+    <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">Ti hanno mandato</span><h2 id="imTitle">${pk.p ? esc(pk.p.n || 'Una scheda') : 'Nuovi esercizi'}</h2></div><button class="btn sm" data-close>Chiudi</button></div>
+    <p>${pk.p ? `Una scheda con ${ndays} ${ndays === 1 ? 'seduta' : 'sedute'}` : ''}${pk.p && pk.x.length ? ' e ' : ''}${pk.x.length ? `${pk.x.length} ${pk.x.length === 1 ? 'esercizio' : 'esercizi'} ${pk.p ? 'personali' : 'personali'}` : ''}.</p>
+    ${pk.p ? `<div class="card glass" style="gap:6px">${pk.p.d.map((d, i) => `<div><strong>${esc((d && d.n) || 'Seduta ' + (i + 1))}</strong><div class="small muted">${esc((Array.isArray(d && d.e) ? d.e : []).map(id => EX[id] ? EX[id].n : ((pk.x.find(u => u.id === id) || {}).n || '')).filter(Boolean).join(' · '))}</div></div>`).join('')}</div>` : `<p class="small muted">${esc(pk.x.map(u => u.n).join(' · '))}</p>`}
+    <div class="row"><button class="btn primary" id="imYes">Aggiungi a Ghisa</button><button class="btn ghost" id="imNo">No, grazie</button></div>`, 'imTitle');
+  $('#imYes').onclick = () => { const r = importPack(pk); done(); closeSheet(); renderAll(true); haptic(12); toast(r.pl ? `Scheda «${r.pl.n}» aggiunta: la trovi in Scheda` : `${r.nx} esercizi aggiunti: li trovi in Esercizi`); };
+  $('#imNo').onclick = () => { done(); closeSheet(); };
+}
+function openPasteImport(){
+  openSheet(`
+    <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">Importa</span><h2 id="paTitle">Scheda ricevuta</h2></div><button class="btn sm" data-close>Chiudi</button></div>
+    <label class="f">Incolla qui il link che ti hanno mandato<input id="paIn" placeholder="https://akatina-laflare.github.io/palestra/?g=…"></label>
+    <p class="small" id="paErr" style="color:var(--red)" hidden></p>
+    <div class="row"><button class="btn primary" id="paGo">Continua</button></div>`, 'paTitle');
+  $('#paGo').onclick = () => {
+    const pk = readShared($('#paIn').value.trim());
+    if(!pk){ const e = $('#paErr'); e.textContent = 'Questo non sembra un link di Ghisa.'; e.hidden = false; return; }
+    offerImport(pk, true);
+  };
+}
 const figSVG = id => `<svg viewBox="0 -48 200 236" data-fig="${id}" role="img" aria-label="Animazione del movimento: ${esc(EX[id].n)}"></svg>`;
 function mk(tag, attrs){ const el = document.createElementNS(NS, tag); for(const k in attrs) el.setAttribute(k, attrs[k]); return el; }
 function resolveFig(id){
@@ -1505,10 +1759,12 @@ function openEx(id){
     </div>
     <div class="grid2">
       <div class="card glass"><h3>Come si esegue</h3><ol class="steps">${X.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol></div>
-      <div class="card glass"><h3>Errori da evitare</h3><ul class="clean tips">${X.err.map(s => `<li style="--c:var(--red)">${esc(s)}</li>`).join('')}</ul>
-        <p class="small muted">L'animazione mostra lo schema del movimento. Per un video reale: <a href="${yt}" target="_blank" rel="noopener">cerca su YouTube</a>.</p></div>
+      <div class="card glass">${X.err.length ? `<h3>Errori da evitare</h3><ul class="clean tips">${X.err.map(s => `<li style="--c:var(--red)">${esc(s)}</li>`).join('')}</ul>` : ''}
+        <p class="small muted">${X.mine ? 'Esercizio aggiunto da te: l\'animazione è indicativa.' : 'L\'animazione mostra lo schema del movimento.'} Per un video reale: <a href="${yt}" target="_blank" rel="noopener">cerca su YouTube</a>.</p></div>
     </div>
+    ${X.mine ? `<div class="row"><button class="btn sm" id="mxEdit">Modifica</button><button class="btn ghost sm" id="mxDel">Togli dalla libreria</button></div>` : ''}
     ${alts.length ? `<div style="display:grid;gap:8px"><h3>Alternative</h3><div class="row" style="gap:8px">${alts.map(a => `<button class="chip" data-ex="${a}">${esc(EX[a].n)}</button>`).join('')}</div></div>` : ''}`);
+  if(X.mine){ $('#mxEdit').onclick = () => openMyExForm(id); const d = $('#mxDel'); d.onclick = () => askDelete(d, () => deleteMyEx(id), 'Togli dalla libreria'); }
 }
 function settingsHTML(){
   const S = state.settings;
@@ -1548,11 +1804,12 @@ function openPicker({title, sub, first = [], onPick, restore}){
   pickerCb = onPick; pickerIds = first; pickerQ = ''; pickerG = 'Tutti';
   openSheet(`
     <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">${esc(sub || '')}</span><h2 id="pickTitle">${esc(title)}</h2></div><button class="btn sm" data-close>Chiudi</button></div>
-    ${restore ? `<div><button class="btn sm" data-pick="${restore}">Ripristina: ${esc(EX[restore].n)}</button></div>` : ''}
+    <div class="row">${restore ? `<button class="btn sm" data-pick="${restore}">Ripristina: ${esc(EX[restore].n)}</button>` : ''}<button class="btn sm" id="pickNew">+ Crea un esercizio nuovo</button></div>
     <input id="pickQ" type="search" placeholder="Cerca tra ${EX_IDS.length} esercizi" aria-label="Cerca esercizio">
     <div class="chiprow" id="pickChips">${GROUPS.map(g => `<button class="chip" data-pg="${g}" aria-pressed="${g === 'Tutti'}">${g}</button>`).join('')}</div>
     <div id="pickList"></div>`, 'pickTitle');
   fillPicker();
+  $('#pickNew').onclick = () => { const cb = pickerCb; pickerCb = null; openMyExForm(null, cb); };
   $('#pickQ').oninput = e => { pickerQ = e.target.value.trim().toLowerCase(); fillPicker(); };
   $('#pickChips').onclick = e => { const c = e.target.closest('[data-pg]'); if(!c) return; pickerG = c.dataset.pg; $('#pickChips').querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.pg === pickerG)); fillPicker(); };
 }
@@ -1919,14 +2176,17 @@ $('#tSkip').onclick = () => { stopTimer(); haptic(5); };
 
 /* ================= SCHEDA ================= */
 function renderScheda(){
-  const sp = split(), p = state.profile, G = GOALS[p.goal];
+  const sp = split(), p = state.profile, G = GOALS[p.goal], cp = curPlan(), mp = myPlans();
   const el = $('#p-scheda');
   el.innerHTML = `
-    <div><span class="eyebrow">${p.days} giorni · ${esc(G.l)} · ${esc(LEVELS[p.level].split(' (')[0])}</span><h2>La tua scheda</h2></div>
-    <div class="seg glass" role="group" aria-label="Organizzazione della scheda">${Object.entries(STYLES).map(([k, l]) => `<button data-style="${k}" aria-pressed="${(p.style || 'auto') === k}">${l}</button>`).join('')}</div>
-    <p class="muted">${p.style === 'mia' ? 'Le tue 3 sedute della palestra: gambe, dorso e bicipiti, petto e tricipiti. Gli esercizi cambiano solo tra quelli che usi, così trovi sempre le macchine che conosci.' : p.style === 'muscoli' ? 'Ogni seduta allena uno o due gruppi muscolari. È adatta soprattutto se ti alleni 4 o più volte a settimana.' : 'Ogni seduta allena più muscoli: è la scelta migliore se ti alleni 2–3 volte a settimana o se sei all\'inizio.'} Esegui le sedute in ordine: dopo l'ultima ricominci dalla prima.</p>
-    <div class="grid2">${sp.map((d, i) => `<div class="card glass"><div class="row between"><div style="min-width:0"><span class="eyebrow">Seduta ${i + 1} · circa ${estMin(d.ex)} min</span><h3>${esc(d.n)}</h3></div><div class="row" style="gap:6px"><button class="btn sm" data-wustart="${i}">Riscaldati</button><button class="btn ghost sm" data-reroll="${i}">Cambia esercizi</button><button class="btn primary sm" data-start="${i}">Inizia</button></div></div><div>${d.ex.map((id, pos) => exRow(id, id !== d.base[pos] ? '<span><span class="tag">sostituito</span></span>' : '', planKey(i, pos))).join('')}</div></div>`).join('')}</div>
-    <p class="small muted">Gli esercizi cambiano da soli ogni settimana (squat, pressa e chest press ogni ${ROT_WEEKS}). «Cambia esercizi» li varia subito, «Cambia» sostituisce un esercizio e lo tiene fisso.</p>
+    <div><span class="eyebrow">${cp ? sp.length + (sp.length === 1 ? ' seduta' : ' sedute') : p.days + ' giorni'} · ${esc(G.l)} · ${esc(LEVELS[p.level].split(' (')[0])}</span><h2>La tua scheda</h2></div>
+    <div class="seg glass" role="group" aria-label="Organizzazione della scheda">${Object.entries(allStyles()).map(([k, l]) => `<button data-style="${k}" aria-pressed="${(p.style || 'auto') === k}">${esc(l)}</button>`).join('')}</div>
+    <p class="muted">${cp ? 'La scheda che hai creato tu: gli esercizi restano quelli che hai scelto, nell\'ordine che hai deciso. Per cambiarla tocca Modifica qui sotto.' : p.style === 'mia' ? 'Le tue 3 sedute della palestra: gambe, dorso e bicipiti, petto e tricipiti. Gli esercizi cambiano solo tra quelli che usi, così trovi sempre le macchine che conosci.' : p.style === 'muscoli' ? 'Ogni seduta allena uno o due gruppi muscolari. È adatta soprattutto se ti alleni 4 o più volte a settimana.' : 'Ogni seduta allena più muscoli: è la scelta migliore se ti alleni 2–3 volte a settimana o se sei all\'inizio.'} Esegui le sedute in ordine: dopo l'ultima ricominci dalla prima.</p>
+    <div class="grid2">${sp.map((d, i) => `<div class="card glass"><div class="row between"><div style="min-width:0"><span class="eyebrow">Seduta ${i + 1} · circa ${estMin(d.ex)} min</span><h3>${esc(d.n)}</h3></div><div class="row" style="gap:6px"><button class="btn sm" data-wustart="${i}">Riscaldati</button>${cp ? '' : `<button class="btn ghost sm" data-reroll="${i}">Cambia esercizi</button>`}<button class="btn primary sm" data-start="${i}">Inizia</button></div></div><div>${d.ex.map((id, pos) => exRow(id, id !== d.base[pos] ? '<span><span class="tag">sostituito</span></span>' : '', planKey(i, pos))).join('')}</div></div>`).join('')}</div>
+    ${cp ? '' : `<p class="small muted">Gli esercizi cambiano da soli ogni settimana (squat, pressa e chest press ogni ${ROT_WEEKS}). «Cambia esercizi» li varia subito, «Cambia» sostituisce un esercizio e lo tiene fisso.</p>`}
+    <div class="card glass"><div class="row between"><h3>Le tue schede</h3><button class="btn sm primary" id="plNew">+ Crea una scheda</button></div>
+      ${mp.length ? mp.map(x => `<div class="row between" style="border-top:1px solid var(--line);padding-top:10px"><div style="min-width:0"><strong>${esc(x.n)}</strong>${x.id === p.style ? ' <span class="tag">in uso</span>' : ''}<div class="small muted">${x.days.length} ${x.days.length === 1 ? 'seduta' : 'sedute'} · ${esc(x.days.map(d => d.n).join(' · '))}</div></div><div class="row" style="gap:6px">${x.id === p.style ? '' : `<button class="btn sm" data-style="${x.id}">Usa</button>`}<button class="btn ghost sm" data-pledit="${x.id}">Modifica</button><button class="btn sm" data-plsend="${x.id}">Invia</button></div></div>`).join('') : '<p class="small muted">Crea una scheda con i tuoi esercizi e le tue sedute. Poi la puoi mandare a chi vuoi: la riceve come profilo da installare sull\'iPhone, insieme a Ghisa.</p>'}
+      <div class="row"><button class="btn ghost sm" id="plPaste">Ti hanno mandato una scheda? Incolla il link</button></div></div>
     <details class="card glass" id="gruppi"><summary><strong>Allenamenti per un solo muscolo</strong> <span class="small muted">· quando vuoi</span></summary><div style="padding-top:12px">
     <div class="grid2">${GROUP_WORKOUTS.map(g => { const ex = groupEx(g.key); return `<div class="card glass gcard">
       <div class="top"><div style="min-width:0"><span class="eyebrow">${ex.length} esercizi · circa ${estMin(ex)} min</span><h3>${esc(g.n)}</h3><p class="small muted">${esc(ex.map(id => EX[id].n).join(' · '))}</p></div>${figSVG(ex[0])}</div>
@@ -1943,10 +2203,15 @@ function renderScheda(){
   el.querySelectorAll('[data-start]').forEach(b => b.onclick = () => { if(!state.active) showTab('oggi'); startSession(+b.dataset.start); });
   el.querySelectorAll('[data-reroll]').forEach(b => b.onclick = () => { reroll(b.dataset.reroll); renderAll(); toast(`${sp[+b.dataset.reroll].n}: esercizi cambiati`); });
   el.querySelectorAll('[data-gstart]').forEach(b => b.onclick = () => { if(!state.active) showTab('oggi'); startSession('g:' + b.dataset.gstart); });
+  { const sg = el.querySelector('.seg'), on = sg && sg.querySelector('[aria-pressed="true"]'); if(on) sg.scrollLeft = Math.max(0, on.getBoundingClientRect().left - sg.getBoundingClientRect().left + sg.scrollLeft - 8); }
+  $('#plNew').onclick = () => openPlanEditor(null);
+  $('#plPaste').onclick = openPasteImport;
+  el.querySelectorAll('[data-pledit]').forEach(b => b.onclick = () => openPlanEditor(b.dataset.pledit));
+  el.querySelectorAll('[data-plsend]').forEach(b => b.onclick = () => { const x = mp.find(y => y.id === b.dataset.plsend); if(x) openShare(packFor(x), 'la scheda «' + x.n + '»'); });
   el.querySelectorAll('[data-style]').forEach(b => b.onclick = () => {
     if((state.profile.style || 'auto') === b.dataset.style) return;
     state.profile.style = b.dataset.style; persist(); renderAll(); haptic(8);
-    toast(b.dataset.style === 'mia' ? 'Scheda con i tuoi esercizi della palestra' : b.dataset.style === 'muscoli' ? 'Scheda organizzata per gruppo muscolare' : 'Scheda full body e mista');
+    toast(curPlan() ? `Scheda «${curPlan().n}»` : b.dataset.style === 'mia' ? 'Scheda con i tuoi esercizi della palestra' : b.dataset.style === 'muscoli' ? 'Scheda organizzata per gruppo muscolare' : 'Scheda full body e mista');
   });
   hookFigs(el);
 }
@@ -1958,11 +2223,14 @@ function renderEsercizi(){
   if(!el.dataset.built){
     el.innerHTML = `<div><span class="eyebrow" id="libCount"></span><h2>Libreria esercizi</h2></div>
       <p class="muted">Tocca un esercizio per vedere il movimento, i passaggi, gli errori più comuni e le alternative.</p>
+      <div class="row"><button class="btn primary sm" id="libNew">+ Nuovo esercizio</button><button class="btn sm" id="libSend" hidden>Invia i miei esercizi</button></div>
       <input id="libQ" type="search" placeholder="Cerca un esercizio o un muscolo" aria-label="Cerca esercizio" style="max-width:360px">
       <div class="chiprow" id="libChips" role="group" aria-label="Filtra per gruppo muscolare">${GROUPS.map(g => `<button class="chip" data-g="${g}" aria-pressed="${g === libGroup}">${g}</button>`).join('')}</div>
       <div class="chiprow" id="libEq" role="group" aria-label="Filtra per attrezzatura">${EQUIP.map(q => `<button class="chip" data-q="${q}" aria-pressed="${q === libEq}">${q === 'Tutta' ? 'Tutta l\'attrezzatura' : q}</button>`).join('')}</div>
       <div id="libGrid"></div>`;
     el.dataset.built = 1;
+    $('#libNew').onclick = () => openMyExForm(null);
+    $('#libSend').onclick = () => { const pk = packFor(null, true); openShare(pk, pk.x.length === 1 ? 'il tuo esercizio' : 'i tuoi ' + pk.x.length + ' esercizi'); };
     $('#libQ').oninput = e => { libQ = e.target.value.trim().toLowerCase(); fillLib(); };
     $('#libChips').onclick = e => { const c = e.target.closest('[data-g]'); if(!c) return; libGroup = c.dataset.g; $('#libChips').querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.g === libGroup)); haptic(5); fillLib(); };
     $('#libEq').onclick = e => { const c = e.target.closest('[data-q]'); if(!c) return; libEq = c.dataset.q; $('#libEq').querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.q === libEq)); haptic(5); fillLib(); };
@@ -1970,12 +2238,13 @@ function renderEsercizi(){
   fillLib();
 }
 function fillLib(){
-  const ids = EX_IDS.filter(id => exMatches(id, libQ, libGroup, libEq));
+  const ids = EX_IDS.filter(id => exMatches(id, libQ, libGroup, libEq)), mine = ids.filter(id => EX[id].mine);
+  $('#libSend').hidden = !EX_IDS.some(id => EX[id].mine);
   $('#libCount').textContent = ids.length === EX_IDS.length ? `${EX_IDS.length} esercizi` : `${ids.length} di ${EX_IDS.length} esercizi`;
   const card = id => `<button class="libcard glass" data-ex="${id}">${figSVG(id)}<strong>${esc(EX[id].n)}</strong><span class="small muted">${esc(EX[id].eq)} · ${esc(EX[id].m)}</span></button>`;
   let html;
   if(!ids.length) html = `<p class="muted">Nessun esercizio trovato.</p>`;
-  else if(libGroup === 'Tutti' && !libQ) html = GROUPS.slice(1).map(g => { const gi = ids.filter(id => EX[id].g === g); return gi.length ? `<h3 class="libh">${g}<span class="small muted num">${gi.length}</span></h3><div class="lib">${gi.map(card).join('')}</div>` : ''; }).join('');
+  else if(libGroup === 'Tutti' && !libQ) html = (mine.length ? `<h3 class="libh">I tuoi esercizi<span class="small muted num">${mine.length}</span></h3><div class="lib">${mine.map(card).join('')}</div>` : '') + GROUPS.slice(1).map(g => { const gi = ids.filter(id => EX[id].g === g && !EX[id].mine); return gi.length ? `<h3 class="libh">${g}<span class="small muted num">${gi.length}</span></h3><div class="lib">${gi.map(card).join('')}</div>` : ''; }).join('');
   else html = `<div class="lib">${ids.map(card).join('')}</div>`;
   $('#libGrid').innerHTML = html;
   hookFigs($('#libGrid'));
@@ -3078,11 +3347,15 @@ function renderProfilo(){
         <label class="f">Allenamenti a settimana<select id="pf-days">${[2,3,4,5,6].map(d => `<option value="${d}" ${+p.days === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
       </div>
       <div class="formgrid">
-        <label class="f">Organizzazione della scheda<select id="pf-style">${opt(STYLES, p.style || 'auto')}</select></label>
+        <label class="f">Organizzazione della scheda<select id="pf-style">${opt(allStyles(), p.style || 'auto')}</select></label>
       </div>
       <p class="small" id="pErr" style="color:var(--red)" hidden></p>
       <div class="row"><button class="btn primary" type="submit">Salva profilo</button></div>
     </form>
+    <div class="card glass"><h3>Ghisa sull'iPhone</h3>
+      <p class="small muted">Installa Ghisa come profilo, come un certificato: in Impostazioni compare «Profilo scaricato», tocchi Installa e l'icona arriva nella schermata Home. Con «Invia Ghisa» la mandi a un amico, senza i tuoi dati.</p>
+      <div class="row"><button class="btn sm" id="instMe">Installa su questo iPhone</button><button class="btn sm" id="instSend">Invia Ghisa a un amico</button></div>
+      <p class="small" id="instMsg" hidden></p></div>
     <div class="card glass"><h3>Colore dell'app</h3>
       <div class="swatches" role="group" aria-label="Colore principale">${ACCENTS.map(([k, l, c]) => `<button class="sw" data-accent="${k}" aria-pressed="${(p.accent || 'blu') === k}" aria-label="${l}" title="${l}" style="background:${c}"></button>`).join('')}</div>
       <p class="small muted" id="accName">${esc((ACCENTS.find(a => a[0] === (p.accent || 'blu')) || ACCENTS[0])[1])}</p>
@@ -3095,6 +3368,8 @@ function renderProfilo(){
     <div class="card glass"><div class="row between"><h3>Versione dell'app</h3><b class="num">${APP_VERSION}</b></div><p class="small muted">Se dopo un aggiornamento qui vedi ancora il numero vecchio, chiudi l'app del tutto e riaprila.</p></div>
     <p class="small muted">Le indicazioni su allenamento e alimentazione sono generali e non sostituiscono medico o nutrizionista.</p>`;
   bindSettings(el);
+  $('#instMe').onclick = () => { const u = SITE + 'ghisa.mobileconfig'; if(location.href.startsWith(SITE)) location.href = u; else window.open(u, '_blank', 'noopener'); const m = $('#instMsg'); m.hidden = false; m.textContent = 'Se Safari chiede di scaricare il profilo tocca Consenti, poi apri Impostazioni dell\'iPhone, tocca «Profilo scaricato» in alto e poi Installa.'; };
+  $('#instSend').onclick = () => openShare(packFor(null, false), '');
   $('#pForm').onsubmit = e => {
     e.preventDefault();
     const g = k => $('#pf-' + k).value, err = $('#pErr');
@@ -3148,6 +3423,7 @@ function renderAll(keepTab){
   showTab(tab, {animate:false, scroll:false});
 }
 const local = loadLocal(); if(local) state = merge(local);
+try{ if(!local && /[?#&]g=/.test(location.search + location.hash)) localStorage.setItem('ghisa-import-1', '1'); }catch(e){}
 /* one time only: Dario's 16 workouts from his notes (21/10-20/11/2026, estimated dates) and his own plan */
 try{ if(!localStorage.getItem('ghisa-import-1')){
   const IMP = [{"id":"imp01","ts":1792598400000,"date":"2026-10-21","dayIdx":0,"plan":"mia","n":"Gambe","min":0,"imported":true,"ex":[{"id":"legext","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"legcurl_s","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"squat","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"legpress","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"hipthrust","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]},{"id":"imp02","ts":1792771200000,"date":"2026-10-23","dayIdx":1,"plan":"mia","n":"Dorso e bicipiti","min":0,"imported":true,"ex":[{"id":"lat","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"pulley","sets":[{"kg":0,"reps":10},{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":6}]},{"id":"rematore_m","sets":[{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"curl_seduto","sets":[{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"curl_bil","sets":[{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8}]}]},{"id":"imp03","ts":1792947600000,"date":"2026-10-25","dayIdx":2,"plan":"mia","n":"Petto e bicipiti","min":0,"imported":true,"ex":[{"id":"chest_press","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"multi_incl","sets":[{"kg":0,"reps":10}]},{"id":"pecdeck","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"panca_m","sets":[{"kg":0,"reps":10},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"curl_cavo","sets":[{"kg":0,"reps":10},{"kg":0,"reps":8},{"kg":0,"reps":8}]}]},{"id":"imp04","ts":1793120400000,"date":"2026-10-27","dayIdx":2,"plan":"mia","n":"Petto e braccia con Ciccio","min":0,"imported":true,"ex":[{"id":"chest_press","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"pecdeck","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"multi_incl","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"panca_m","sets":[{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"curl_bil","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]},{"id":"imp05","ts":1793293200000,"date":"2026-10-29","dayIdx":0,"plan":"mia","n":"Gambe","min":0,"imported":true,"ex":[{"id":"squat","sets":[{"kg":5,"reps":10},{"kg":10,"reps":10},{"kg":20,"reps":8},{"kg":25,"reps":8}]},{"id":"legpress","sets":[{"kg":60,"reps":10},{"kg":80,"reps":10},{"kg":100,"reps":8},{"kg":120,"reps":6}]},{"id":"legext","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"legcurl_s","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"hipthrust","sets":[{"kg":10,"reps":10},{"kg":10,"reps":10},{"kg":10,"reps":10}]}]},{"id":"imp06","ts":1793466000000,"date":"2026-10-31","dayIdx":1,"plan":"mia","n":"Dorso e bicipiti","min":0,"imported":true,"ex":[{"id":"lat","sets":[{"kg":45,"reps":10},{"kg":59,"reps":8},{"kg":59,"reps":8},{"kg":66,"reps":6}]},{"id":"pulley","sets":[{"kg":45,"reps":8},{"kg":45,"reps":8},{"kg":52,"reps":8},{"kg":52,"reps":8}]},{"id":"rematore_m","sets":[{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"curl_bil","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":8}]},{"id":"curl_seduto","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]},{"id":"imp07","ts":1793638800000,"date":"2026-11-02","dayIdx":0,"plan":"mia","n":"Gambe","min":0,"imported":true,"ex":[{"id":"legext","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"squat","sets":[{"kg":10,"reps":10},{"kg":20,"reps":8},{"kg":25,"reps":8},{"kg":25,"reps":8}]},{"id":"legpress","sets":[{"kg":80,"reps":10},{"kg":100,"reps":8},{"kg":100,"reps":8}]},{"id":"legcurl_s","sets":[{"kg":0,"reps":10},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"hipthrust","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]},{"id":"imp08","ts":1793811600000,"date":"2026-11-04","dayIdx":2,"plan":"mia","n":"Petto e bicipiti","min":0,"imported":true,"ex":[{"id":"chest_press","sets":[{"kg":50,"reps":10},{"kg":50,"reps":10},{"kg":50,"reps":10}]},{"id":"decline_mac","sets":[{"kg":20,"reps":10},{"kg":25,"reps":10},{"kg":30,"reps":10}]},{"id":"multi_incl","sets":[{"kg":20,"reps":10},{"kg":20,"reps":10},{"kg":20,"reps":10}]},{"id":"croci_cavi","sets":[{"kg":14,"reps":10},{"kg":18,"reps":10},{"kg":18,"reps":10}]},{"id":"curl_bil","sets":[{"kg":32,"reps":10},{"kg":32,"reps":10},{"kg":32,"reps":10}]},{"id":"curl","sets":[{"kg":7,"reps":10},{"kg":7,"reps":10},{"kg":8,"reps":10},{"kg":8,"reps":10},{"kg":10,"reps":10}]}]},{"id":"imp09","ts":1793984400000,"date":"2026-11-06","dayIdx":0,"plan":"mia","n":"Gambe","min":0,"imported":true,"ex":[{"id":"legext","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"squat","sets":[{"kg":20,"reps":10},{"kg":25,"reps":8},{"kg":30,"reps":8}]},{"id":"legpress","sets":[{"kg":80,"reps":10},{"kg":100,"reps":8},{"kg":120,"reps":8},{"kg":120,"reps":6}]},{"id":"legcurl_s","sets":[{"kg":63,"reps":10},{"kg":63,"reps":10},{"kg":63,"reps":10}]},{"id":"hipthrust","sets":[{"kg":10,"reps":10},{"kg":10,"reps":10},{"kg":10,"reps":10}]}]},{"id":"imp10","ts":1794157200000,"date":"2026-11-08","dayIdx":1,"plan":"mia","n":"Dorso e tricipiti","min":0,"imported":true,"ex":[{"id":"lat_stretta","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":45,"reps":10},{"kg":45,"reps":10},{"kg":45,"reps":10}]},{"id":"lat","sets":[{"kg":59,"reps":10},{"kg":59,"reps":10},{"kg":59,"reps":10}]},{"id":"pulley","sets":[{"kg":45,"reps":10},{"kg":45,"reps":10},{"kg":45,"reps":10}]},{"id":"tbar","sets":[{"kg":50,"reps":10},{"kg":50,"reps":10},{"kg":50,"reps":10}]},{"id":"pushdown_corda","sets":[{"kg":27,"reps":10},{"kg":45,"reps":10},{"kg":45,"reps":10}]},{"id":"pushdown","sets":[{"kg":45,"reps":10},{"kg":45,"reps":10},{"kg":50,"reps":10}]}]},{"id":"imp11","ts":1794330000000,"date":"2026-11-10","dayIdx":0,"plan":"mia","n":"Gambe","min":0,"imported":true,"ex":[{"id":"legcurl_s","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"legext","sets":[{"kg":42,"reps":10},{"kg":42,"reps":10},{"kg":42,"reps":10}]},{"id":"squat","sets":[{"kg":10,"reps":10},{"kg":20,"reps":10},{"kg":30,"reps":8}]},{"id":"legpress","sets":[{"kg":70,"reps":10},{"kg":90,"reps":10},{"kg":110,"reps":8},{"kg":130,"reps":8}]},{"id":"affondi","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]},{"id":"imp12","ts":1794502800000,"date":"2026-11-12","dayIdx":2,"plan":"mia","n":"Petto e tricipiti","min":0,"imported":true,"ex":[{"id":"chest_press","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"pecdeck","sets":[{"kg":59,"reps":10},{"kg":79,"reps":10},{"kg":79,"reps":10},{"kg":93,"reps":10}]},{"id":"multi_incl","sets":[{"kg":10,"reps":10},{"kg":15,"reps":10},{"kg":17.5,"reps":10},{"kg":17.5,"reps":10}]},{"id":"pushdown_corda","sets":[{"kg":11,"reps":12},{"kg":13,"reps":10},{"kg":15,"reps":15}]},{"id":"pushdown","sets":[{"kg":15,"reps":10},{"kg":15,"reps":10},{"kg":15,"reps":10}]}]},{"id":"imp13","ts":1794675600000,"date":"2026-11-14","dayIdx":2,"plan":"mia","n":"Petto e bicipiti","min":0,"imported":true,"ex":[{"id":"pecdeck","sets":[{"kg":45,"reps":10},{"kg":52,"reps":10},{"kg":66,"reps":10},{"kg":79,"reps":10}]},{"id":"chest_press","sets":[{"kg":36,"reps":10},{"kg":50,"reps":10},{"kg":50,"reps":10},{"kg":50,"reps":10}]},{"id":"panca_incl_m","sets":[{"kg":20,"reps":8},{"kg":20,"reps":8},{"kg":20,"reps":8},{"kg":20,"reps":8}]},{"id":"piegamenti","sets":[{"kg":0,"reps":5},{"kg":0,"reps":5},{"kg":0,"reps":5}]},{"id":"curl_bil","sets":[{"kg":15,"reps":10},{"kg":15,"reps":10},{"kg":15,"reps":10}]},{"id":"curl_seduto","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]},{"id":"imp14","ts":1794848400000,"date":"2026-11-16","dayIdx":0,"plan":"mia","n":"Gambe","min":0,"imported":true,"ex":[{"id":"legext","sets":[{"kg":36,"reps":10},{"kg":36,"reps":10},{"kg":50,"reps":10}]},{"id":"legcurl_s","sets":[{"kg":36,"reps":10},{"kg":36,"reps":10},{"kg":36,"reps":10},{"kg":36,"reps":10}]},{"id":"squat","sets":[{"kg":10,"reps":10},{"kg":20,"reps":8},{"kg":25,"reps":8}]},{"id":"legpress","sets":[{"kg":80,"reps":8},{"kg":80,"reps":8},{"kg":100,"reps":8},{"kg":100,"reps":8}]},{"id":"hipthrust","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]},{"id":"imp15","ts":1795021200000,"date":"2026-11-18","dayIdx":1,"plan":"mia","n":"Dorso e tricipiti","min":0,"imported":true,"ex":[{"id":"lat","sets":[{"kg":59,"reps":8},{"kg":59,"reps":8},{"kg":59,"reps":8},{"kg":59,"reps":8}]},{"id":"lat_stretta","sets":[{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"rematore","sets":[{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8},{"kg":0,"reps":8}]},{"id":"pushdown","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"pushdown_corda","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"dip","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]},{"id":"imp16","ts":1795194000000,"date":"2026-11-20","dayIdx":2,"plan":"mia","n":"Petto e bicipiti","min":0,"imported":true,"ex":[{"id":"pecdeck","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"multi_incl","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"decline_mac","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]},{"id":"croci_cavi","sets":[{"kg":0,"reps":12},{"kg":0,"reps":12},{"kg":0,"reps":12}]},{"id":"curl_cavo","sets":[{"kg":0,"reps":12},{"kg":0,"reps":12},{"kg":0,"reps":12}]},{"id":"hammer_corda","sets":[{"kg":0,"reps":10},{"kg":0,"reps":10},{"kg":0,"reps":10}]}]}];
@@ -3157,9 +3433,11 @@ try{ if(!localStorage.getItem('ghisa-import-1')){
   state.profile.style = 'mia';
   saveLocal(); localStorage.setItem('ghisa-import-1', '1');
 } }catch(e){}
+registerMyEx();
 setHaptics(state.settings.vibe);
 if(state.active && !state.active.ex) state.active = null;
 renderAll();
+{ const pk = readShared(); if(pk) setTimeout(() => offerImport(pk), 600); }
 $('#ind').style.transition = 'none';
 placeIndicator();
 requestAnimationFrame(() => { placeIndicator(); requestAnimationFrame(() => { $('#ind').style.transition = ''; loop(performance.now()); }); });
