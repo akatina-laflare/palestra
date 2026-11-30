@@ -470,7 +470,7 @@ const haptic = p => {
 };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const APP_VERSION = '11 · 30/11/2026';
+const APP_VERSION = '12 · 30/11/2026';
 const ICON = {
   oggi:'<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
   scheda:'<rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
@@ -1453,6 +1453,7 @@ function openPlanEditor(id){
 
 /* sending: a link, or an iPhone configuration profile (.mobileconfig) that installs Ghisa on the Home screen */
 const SITE = 'https://akatina-laflare.github.io/palestra/';
+const ON_SITE = location.href.startsWith(SITE) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 function b64u(str){ const b = new TextEncoder().encode(str); let x = ''; for(let i = 0; i < b.length; i++) x += String.fromCharCode(b[i]); return btoa(x).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function unb64u(str){ const x = atob(str.replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(x, c => c.charCodeAt(0))); }
 function packFor(plan, allEx){
@@ -1546,12 +1547,14 @@ function openShare(pk, what){
       </ol></div>
     <p class="small muted">L'iPhone scrive «Non verificato» perché il profilo non è firmato da un'azienda: è normale. Il profilo aggiunge solo l'icona di Ghisa, nient'altro, e si toglie da Impostazioni › Generali › VPN e gestione dispositivi.</p>`, 'shTitle');
   const msg = t => { const m = $('#shMsg'); m.textContent = t; m.hidden = false; };
-  $('#shProf').onclick = async () => {
+  const viaSite = () => { window.open(SITE + '?invia=' + b64u(JSON.stringify({pk, what: what || ''})), '_blank', 'noopener'); msg('Si apre Ghisa nel browser: lì tocca di nuovo «Invia il profilo».'); };
+  if(!ON_SITE){ $('#shProf').onclick = viaSite; $('#shDl').onclick = viaSite; $('#shDl').hidden = true; }
+  else $('#shProf').onclick = async () => {
     const f = await profileFile(url, what);
     try{ if(navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:'Ghisa'}); return; } }catch(e){ if(e && e.name === 'AbortError') return; }
     downloadFile(f); msg('Il file Ghisa.mobileconfig è stato scaricato: lo trovi nei Download e lo puoi mandare da lì.');
   };
-  $('#shDl').onclick = async () => { downloadFile(await profileFile(url, what)); msg('Il file Ghisa.mobileconfig è stato scaricato nei Download.'); };
+  if(ON_SITE) $('#shDl').onclick = async () => { downloadFile(await profileFile(url, what)); msg('Il file Ghisa.mobileconfig è stato scaricato nei Download.'); };
   $('#shLink').onclick = async () => {
     try{ if(navigator.share){ await navigator.share({title:'Ghisa', text: what ? 'Ti mando ' + what + ' su Ghisa' : 'Ghisa, app per la palestra', url}); return; } }catch(e){ if(e && e.name === 'AbortError') return; }
     msg(await copyText(url) ? 'Link copiato: incollalo dove vuoi.' : 'Copia questo link: ' + url);
@@ -3437,7 +3440,9 @@ registerMyEx();
 setHaptics(state.settings.vibe);
 if(state.active && !state.active.ex) state.active = null;
 renderAll();
-{ const pk = readShared(); if(pk) setTimeout(() => offerImport(pk), 600); }
+{ const pk = readShared(); if(pk) setTimeout(() => offerImport(pk), 600);
+  const inv = /[?&]invia=([A-Za-z0-9_-]+)/.exec(location.search);
+  if(inv) try{ const o = JSON.parse(unb64u(inv[1])), q = readShared('?g=' + b64u(JSON.stringify(o.pk || {}))); if(q) setTimeout(() => openShare(q, String(o.what || '').slice(0, 80)), 600); }catch(e){} }
 $('#ind').style.transition = 'none';
 placeIndicator();
 requestAnimationFrame(() => { placeIndicator(); requestAnimationFrame(() => { $('#ind').style.transition = ''; loop(performance.now()); }); });
