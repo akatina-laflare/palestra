@@ -470,7 +470,7 @@ const haptic = p => {
 };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const APP_VERSION = '12 · 30/11/2026';
+const APP_VERSION = '13 · 30/11/2026';
 const ICON = {
   oggi:'<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
   scheda:'<rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
@@ -1412,7 +1412,8 @@ function openPlanEditor(id){
   if(id !== undefined){ const pl = myPlans().find(x => x.id === id); planDraft = pl ? structuredClone(pl) : {id:null, n:'', days:[{n:'Seduta 1', ex:[]}]}; }
   const D = planDraft, keep = $('#overlay').hidden ? (D._y || 0) : $('#sheet').scrollTop;
   openSheet(`
-    <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">${D.id ? 'Modifica scheda' : 'Nuova scheda'}</span><h2 id="peTitle">${esc(D.n || 'La tua scheda')}</h2></div><button class="btn sm" data-close>Chiudi</button></div>
+    <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">${D.id ? 'Modifica scheda' : D._note ? 'Scheda importata' : 'Nuova scheda'}</span><h2 id="peTitle">${esc(D.n || 'La tua scheda')}</h2></div><button class="btn sm" data-close>Chiudi</button></div>
+    ${D._note ? `<div class="note small">${esc(D._note)}</div>` : ''}
     <label class="f">Nome della scheda<input id="peName" maxlength="40" value="${esc(D.n)}" placeholder="Es. Scheda di dicembre"></label>
     ${D.days.map((d, di) => `<div class="card glass" style="gap:8px">
       <div class="row" style="flex-wrap:nowrap;gap:8px"><label class="f" style="flex:1">Seduta ${di + 1}<input data-dn="${di}" maxlength="40" value="${esc(d.n)}"></label>${D.days.length > 1 ? `<button class="btn ghost sm" data-ddel="${di}" style="align-self:end">Togli</button>` : ''}</div>
@@ -1438,6 +1439,7 @@ function openPlanEditor(id){
     if(empty >= 0){ err.textContent = `La seduta ${empty + 1} non ha esercizi: aggiungine almeno uno o togli la seduta.`; err.hidden = false; haptic([10, 40, 10]); return; }
     const isNew = !D.id;
     const pl = {id: D.id || 's_' + uidGen(), n: D.n || 'La mia scheda ' + (myPlans().length + 1), days: D.days.map((d, i) => ({n: d.n || 'Seduta ' + (i + 1), ex: d.ex.slice()}))};
+    if(D._newEx){ const used = new Set(pl.days.flatMap(d => d.ex)); D._newEx.filter(u => used.has(u.id) && !state.myEx.some(x => x.id === u.id)).forEach(u => state.myEx.push(u)); registerMyEx(); }
     state.myPlans = myPlans().filter(x => x.id !== pl.id).concat(pl);
     if(isNew) state.profile.style = pl.id;
     planDraft = null; persist(); closeSheet(); renderAll(true); haptic(12);
@@ -1595,6 +1597,117 @@ function offerImport(pk, pasted){
     <div class="row"><button class="btn primary" id="imYes">Aggiungi a Ghisa</button><button class="btn ghost" id="imNo">No, grazie</button></div>`, 'imTitle');
   $('#imYes').onclick = () => { const r = importPack(pk); done(); closeSheet(); renderAll(true); haptic(12); toast(r.pl ? `Scheda «${r.pl.n}» aggiunta: la trovi in Scheda` : `${r.nx} esercizi aggiunti: li trovi in Esercizi`); };
   $('#imNo').onclick = () => { done(); closeSheet(); };
+}
+
+/* importing a plan from a PDF or any text: find sessions and exercises, then the user checks it in the plan editor */
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/';
+async function pdfText(file){
+  const lib = await import(PDFJS + 'pdf.min.mjs');
+  lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+  const doc = await lib.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise;
+  let out = '';
+  for(let i = 1; i <= Math.min(doc.numPages, 30); i++){
+    const c = await (await doc.getPage(i)).getTextContent();
+    let lastY = null;
+    c.items.forEach(it => {
+      const y = it.transform ? Math.round(it.transform[5]) : null;
+      if(lastY !== null && y !== null && Math.abs(y - lastY) > 2 && !out.endsWith('\n')) out += '\n';
+      out += it.str || ''; if(it.hasEOL) out += '\n'; lastY = y;
+    });
+    out += '\n';
+  }
+  return out;
+}
+const IMP_GROUP = [[/leg ?curl|leg ?ext|leg ?press|pressa|squat|affond|polpacc|calf|quadricip|femoral|adduttor|gamb|step ?up|hack/, 'Gambe'], [/glute|hip ?thrust|abdutt|ponte|slanci/, 'Glutei'],
+  [/tricip|french|push ?down|dip|kick ?back|estension/, 'Tricipiti'], [/bicip|curl|hammer|martello/, 'Bicipiti'], [/petto|panca|croci|chest|pector|pec ?deck|push ?up|piegament/, 'Petto'],
+  [/spall|lento|alzat|military|arnold|shoulder|face ?pull|tirat/, 'Spalle'], [/dors|pullover|lat\b|lat ?machine|rematore|pulley|trazion|pull ?down|row|stacc|hyper|schiena/, 'Schiena'],
+  [/addom|crunch|plank|core|obliq|russian|sit ?up/, 'Core'], [/corsa|tapis|cyclette|bike|ellittic|vogator|cardio|corda|camminat/, 'Cardio']];
+const IMP_EQ = [[/manubri|manubrio|\bdb\b/, 'Manubri'], [/bilancier|\bez\b|\bbb\b/, 'Bilanciere'], [/cav[io]|pulley|corda|croce/, 'Cavi'], [/corpo libero|push ?up|piegament|trazion|plank|crunch|dip\b/, 'Corpo libero'], [/kettlebell/, 'Kettlebell']];
+const impGuess = (list, n, def) => (list.find(([re]) => re.test(n)) || [0, def])[1];
+const impStems = t => stems(t.replace(/\(.*?\)/g, ' ')).filter(w => w !== 'con');
+function impMatch(name, idx){
+  const st = impStems(name); if(!st.length) return null;
+  let best = null, bs = 0;
+  idx.forEach(e => {
+    if(!e.st.length) return;
+    const hit = e.st.filter(w => st.includes(w)).length, sc = 2 * hit / (e.st.length + st.length);
+    if(sc > bs + 1e-9 || (Math.abs(sc - bs) < 1e-9 && best && e.st.length < best.st.length)){ bs = sc; best = e; }
+  });
+  return bs >= .6 ? best.id : null;
+}
+function parsePlanText(text){
+  const lines = text.replace(/\r/g, '').split('\n').map(l => l.replace(/\t/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const idx = EX_IDS.map(id => ({id, st: impStems(EX[id].n)}));
+  const DAY = /^(giorno|day|seduta|allenamento|workout|sessione|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|lun|mar|mer|gio|ven|sab|dom)\b/;
+  const MUSCLE = /^(petto|dorso|schiena|gambe|spalle|braccia|bicipiti|tricipiti|glutei|addome|addominali|full ?body|parte alta|parte bassa|upper|lower|push|pull|legs?)\b/;
+  const days = [], newEx = [], seen = new Map(); let title = '', cur = null;
+  const cap = t => { if(t === t.toUpperCase() && /[A-Z]{3}/.test(t)) t = t.toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const META = /^(nome|cognome|data|atleta|cliente|istruttore|trainer|coach|obiettivo|durata|frequenza|note|nota|recupero|rec|palestra|eta|peso|altezza|telefono|tel|email|livello|periodo|inizio|fine|validita|valida)\b\s*[:.]/;
+  for(const raw of lines){
+    if(/[?#&]g=[A-Za-z0-9_-]{10,}/.test(raw)) continue;
+    const l = raw.replace(/^[\s\-–—•*·>▪●○◦]+/, '').replace(/^\d{1,2}\s*[.)\]]\s+/, '').trim(), n = strip(l);
+    if(!n || META.test(n) || META.test(l.toLowerCase())) continue;
+    if(!days.length && !title && /^scheda\b/.test(n)){ title = cap(l.replace(/[:\-–]+\s*$/, '').trim()).slice(0, 40); continue; }
+    const scheme = /(\d+)\s*(?:x|×|\*)\s*(\d+)/i.exec(l);
+    const cut = l.search(/\s*[-–:]?\s*\d+\s*(x|×|\*|serie|rip|ripetizioni|sec|secondi|min|minuti|kg|')/i);
+    const name = (cut > 0 ? l.slice(0, cut) : l).replace(/\(.*?\)/g, ' ').replace(/[-–:,;.]+\s*$/, '').replace(/\s+/g, ' ').trim();
+    const nn = strip(name), match = nn.length >= 3 ? impMatch(name, idx) : null;
+    const head = !scheme && !match && (DAY.test(n) || (/:\s*$/.test(l) && !/\d\s*(x|×)/.test(l)) || /^[a-f]\s*[).:\-]?\s*$/.test(n) || (MUSCLE.test(n) && n.split(' ').length <= 6));
+    if(head){
+      if(/^scheda\b/.test(n) && !days.length && !title){ title = cap(l.replace(/[:\-–]+\s*$/, '').trim()); continue; }
+      cur = {n: cap(l.replace(/[:\-–]+\s*$/, '').trim()).slice(0, 40), ex: []}; days.push(cur); continue;
+    }
+    let id = match;
+    if(!id){
+      const words = nn.split(' ').length;
+      if(nn.length < 3 || words > 7 || (!scheme && words > 5)){ if(!days.length && !title && !scheme && words <= 8 && !/\d/.test(l)) title = cap(l).slice(0, 40); continue; }
+      if(seen.has(nn)) id = seen.get(nn);
+      else {
+        const g = impGuess(IMP_GROUP, nn, 'Petto');
+        const u = {id: 'u_' + uidGen(), n: cap(name).slice(0, 50), g, eq: g === 'Cardio' ? 'Cardio' : impGuess(IMP_EQ, nn, 'Macchina'), k: 'comp', how: '', note: scheme ? `Nella scheda ricevuta: ${scheme[1]} × ${scheme[2]}` : ''};
+        newEx.push(u); seen.set(nn, u.id); id = u.id;
+      }
+    }
+    if(!cur){ cur = {n: 'Seduta ' + (days.length + 1), ex: []}; days.push(cur); }
+    if(!cur.ex.includes(id)) cur.ex.push(id);
+  }
+  const out = days.filter(d => d.ex.length).slice(0, 7);
+  out.forEach((d, i) => { if(!d.n) d.n = 'Seduta ' + (i + 1); });
+  const used = new Set(out.flatMap(d => d.ex));
+  return {title, days: out, newEx: newEx.filter(u => used.has(u.id))};
+}
+function regDraftEx(u){ const keep = state.myEx; state.myEx = [{...u, del: true}]; registerMyEx(); state.myEx = keep; registerMyEx(); }
+function openFileImport(){
+  openSheet(`
+    <div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><span class="eyebrow">Importa</span><h2 id="fiTitle">Scheda ricevuta</h2></div><button class="btn sm" data-close>Chiudi</button></div>
+    <p class="small muted">Scegli il file della scheda (PDF o testo) oppure incolla qui sotto il testo o il link di Ghisa. Riconosco sedute ed esercizi; poi controlli tutto prima di salvare.</p>
+    <label class="f">File della scheda<input type="file" id="fiFile" accept=".pdf,.txt,.md,.csv,application/pdf,text/plain"></label>
+    <label class="f">Oppure incolla il testo o il link<textarea id="fiTxt" rows="7" placeholder="Giorno 1 – Petto&#10;Panca piana 4x10&#10;Croci ai cavi 3x12&#10;&#10;Giorno 2 – Dorso&#10;Lat machine 4x10"></textarea></label>
+    <p class="small" id="fiErr" style="color:var(--red)" hidden></p>
+    <div class="row"><button class="btn primary" id="fiGo">Leggi la scheda</button></div>
+    <p class="small muted">Se la scheda è una foto o un file Word: aprila, copia il testo e incollalo qui.</p>`, 'fiTitle');
+  const err = t => { const e = $('#fiErr'); e.textContent = t; e.hidden = false; haptic([10, 40, 10]); };
+  const hasLink = t => /[?#&]g=[A-Za-z0-9_-]{10,}/.test(t);
+  $('#fiGo').onclick = async () => {
+    const b = $('#fiGo'), f = $('#fiFile').files[0], pdf = f && (/\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+    let text = $('#fiTxt').value;
+    if(!f && hasLink(text)){ const pk = readShared(text); if(pk){ offerImport(pk, true); return; } }
+    if(f){
+      b.disabled = true; b.textContent = 'Leggo il file…';
+      try{ text = pdf ? await pdfText(f) : await f.text(); }
+      catch(e){ b.disabled = false; b.textContent = 'Leggi la scheda'; err(pdf ? 'Non riesco a leggere questo PDF. Aprilo, copia il testo e incollalo qui sotto.' : 'Non riesco a leggere questo file.'); return; }
+      b.disabled = false; b.textContent = 'Leggi la scheda';
+      if(hasLink(text)){ const pk = readShared(text); if(pk){ offerImport(pk, true); return; } }
+    }
+    if(!text.trim()){ err(pdf ? 'Il PDF non contiene testo (sembra una foto): copia gli esercizi e incollali qui sotto.' : 'Scegli un file o incolla il testo della scheda.'); return; }
+    const r = parsePlanText(text);
+    if(!r.days.length){ err('Non ho trovato esercizi. Controlla che ogni esercizio sia su una riga.'); return; }
+    r.newEx.forEach(regDraftEx);
+    const nEx = r.days.reduce((a, d) => a + d.ex.length, 0);
+    planDraft = {id: null, n: (r.title || (f ? f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ') : '') || 'Scheda importata').slice(0, 40), days: r.days, _newEx: r.newEx,
+      _note: `Ho trovato ${r.days.length} ${r.days.length === 1 ? 'seduta' : 'sedute'} e ${nEx} ${nEx === 1 ? 'esercizio' : 'esercizi'}.` + (r.newEx.length ? ` ${r.newEx.length} non ${r.newEx.length === 1 ? 'era' : 'erano'} nella libreria: ${r.newEx.length === 1 ? 'lo aggiungo' : 'li aggiungo'} ai tuoi esercizi.` : '') + ' Controlla, correggi se serve e tocca Salva scheda.'};
+    haptic(12); openPlanEditor();
+  };
 }
 function openPasteImport(){
   openSheet(`
@@ -2189,7 +2302,7 @@ function renderScheda(){
     ${cp ? '' : `<p class="small muted">Gli esercizi cambiano da soli ogni settimana (squat, pressa e chest press ogni ${ROT_WEEKS}). «Cambia esercizi» li varia subito, «Cambia» sostituisce un esercizio e lo tiene fisso.</p>`}
     <div class="card glass"><div class="row between"><h3>Le tue schede</h3><button class="btn sm primary" id="plNew">+ Crea una scheda</button></div>
       ${mp.length ? mp.map(x => `<div class="row between" style="border-top:1px solid var(--line);padding-top:10px"><div style="min-width:0"><strong>${esc(x.n)}</strong>${x.id === p.style ? ' <span class="tag">in uso</span>' : ''}<div class="small muted">${x.days.length} ${x.days.length === 1 ? 'seduta' : 'sedute'} · ${esc(x.days.map(d => d.n).join(' · '))}</div></div><div class="row" style="gap:6px">${x.id === p.style ? '' : `<button class="btn sm" data-style="${x.id}">Usa</button>`}<button class="btn ghost sm" data-pledit="${x.id}">Modifica</button><button class="btn sm" data-plsend="${x.id}">Invia</button></div></div>`).join('') : '<p class="small muted">Crea una scheda con i tuoi esercizi e le tue sedute. Poi la puoi mandare a chi vuoi: la riceve come profilo da installare sull\'iPhone, insieme a Ghisa.</p>'}
-      <div class="row"><button class="btn ghost sm" id="plPaste">Ti hanno mandato una scheda? Incolla il link</button></div></div>
+      <div class="row"><button class="btn sm" id="plImport">Importa una scheda da PDF, testo o link</button></div></div>
     <details class="card glass" id="gruppi"><summary><strong>Allenamenti per un solo muscolo</strong> <span class="small muted">· quando vuoi</span></summary><div style="padding-top:12px">
     <div class="grid2">${GROUP_WORKOUTS.map(g => { const ex = groupEx(g.key); return `<div class="card glass gcard">
       <div class="top"><div style="min-width:0"><span class="eyebrow">${ex.length} esercizi · circa ${estMin(ex)} min</span><h3>${esc(g.n)}</h3><p class="small muted">${esc(ex.map(id => EX[id].n).join(' · '))}</p></div>${figSVG(ex[0])}</div>
@@ -2208,7 +2321,7 @@ function renderScheda(){
   el.querySelectorAll('[data-gstart]').forEach(b => b.onclick = () => { if(!state.active) showTab('oggi'); startSession('g:' + b.dataset.gstart); });
   { const sg = el.querySelector('.seg'), on = sg && sg.querySelector('[aria-pressed="true"]'); if(on) sg.scrollLeft = Math.max(0, on.getBoundingClientRect().left - sg.getBoundingClientRect().left + sg.scrollLeft - 8); }
   $('#plNew').onclick = () => openPlanEditor(null);
-  $('#plPaste').onclick = openPasteImport;
+  $('#plImport').onclick = openFileImport;
   el.querySelectorAll('[data-pledit]').forEach(b => b.onclick = () => openPlanEditor(b.dataset.pledit));
   el.querySelectorAll('[data-plsend]').forEach(b => b.onclick = () => { const x = mp.find(y => y.id === b.dataset.plsend); if(x) openShare(packFor(x), 'la scheda «' + x.n + '»'); });
   el.querySelectorAll('[data-style]').forEach(b => b.onclick = () => {
