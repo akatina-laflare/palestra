@@ -470,7 +470,7 @@ const haptic = p => {
 };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const APP_VERSION = '10 · 30/11/2026';
+const APP_VERSION = '11 · 30/11/2026';
 const ICON = {
   oggi:'<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
   scheda:'<rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
@@ -3368,7 +3368,7 @@ function renderProfilo(){
     <div class="card glass"><div class="row between"><h3>Versione dell'app</h3><b class="num">${APP_VERSION}</b></div><p class="small muted">Se dopo un aggiornamento qui vedi ancora il numero vecchio, chiudi l'app del tutto e riaprila.</p></div>
     <p class="small muted">Le indicazioni su allenamento e alimentazione sono generali e non sostituiscono medico o nutrizionista.</p>`;
   bindSettings(el);
-  $('#instMe').onclick = () => { const u = SITE + 'ghisa.mobileconfig'; if(location.href.startsWith(SITE)) location.href = u; else window.open(u, '_blank', 'noopener'); const m = $('#instMsg'); m.hidden = false; m.textContent = 'Se Safari chiede di scaricare il profilo tocca Consenti, poi apri Impostazioni dell\'iPhone, tocca «Profilo scaricato» in alto e poi Installa.'; };
+  $('#instMe').onclick = () => { const u = SITE + 'ghisa.mobileconfig'; if(location.href.startsWith(SITE)) location.href = u; else window.open(u, '_blank', 'noopener'); const m = $('#instMsg'); m.hidden = false; m.textContent = 'Se Safari chiede di scaricare il profilo tocca Consenti, poi apri Impostazioni dell\'iPhone, tocca «Profilo scaricato» in alto e poi Installa. Se invece il file finisce nei Download, aprilo dall\'app File e toccalo.'; };
   $('#instSend').onclick = () => openShare(packFor(null, false), '');
   $('#pForm').onsubmit = e => {
     e.preventDefault();
